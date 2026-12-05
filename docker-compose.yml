@@ -1,0 +1,68 @@
+# Phase 1 — Infrastructure stack (PostgreSQL + Redis)
+# Phase 0 rules enforced: TRADING_MODE defaults to PAPER; no live trading; no secrets committed.
+name: trading-bot
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: trading-bot-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-trading}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-trading_dev_only}
+      POSTGRES_DB: ${POSTGRES_DB:-trading_bot}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./deployment/docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-trading} -d $${POSTGRES_DB:-trading_bot}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [trading-net]
+
+  redis:
+    image: redis:7-alpine
+    container_name: trading-bot-redis
+    restart: unless-stopped
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+      - ./deployment/docker/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [trading-net]
+
+  backend:
+    image: python:3.12-slim
+    container_name: trading-bot-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    working_dir: /app
+    environment:
+      TRADING_MODE: ${TRADING_MODE:-PAPER}   # hard default PAPER; LIVE requires explicit approval
+      POSTGRES_DSN: postgresql://${POSTGRES_USER:-trading}:${POSTGRES_PASSWORD:-trading_dev_only}@postgres:5432/${POSTGRES_DB:-trading_bot}
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - ./backend:/app:ro
+    command: ["python", "-m", "app.core.healthcheck"]   # Phase 1: infra healthcheck only; no trading code
+    networks: [trading-net]
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  trading-net:
+    driver: bridge

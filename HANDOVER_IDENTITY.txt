@@ -1,0 +1,5 @@
+HANDOVER IDENTITY
+Base commit: 09f177539af07e9547d088a9f995f69db2f05fb2 (branch master)
+This archive = the WORKING TREE at handover time: it CONTAINS the
+uncommitted Batch 11F + Phase 12 files and reports/ (they are NOT in
+09f17753). No commit/push was performed. Repro steps: reports/PROJECT_FINAL_HANDOVER.md
